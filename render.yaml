@@ -1,0 +1,39 @@
+# Render Blueprint for CurricuLens (Pre-Deployment Template — Do Not Commit Real Secrets)
+services:
+  - type: web
+    name: curriculens-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: curriculens-persistent-data
+      mountPath: /var/data/curriculens
+      sizeGB: 2
+    envVars:
+      - key: APP_NAME
+        value: CurricuLens
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ENABLE_API_DOCS
+        value: "false"
+      - key: SESSION_TTL_HOURS
+        value: "24"
+      - key: CURRICULENS_DATA_DIR
+        value: /var/data/curriculens
+      - key: CORS_ORIGINS
+        sync: false  # Set to exact deployed frontend URL(s), e.g. https://<your-frontend-service>.onrender.com
+
+  - type: web
+    name: curriculens-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false  # Set to exact deployed backend URL, e.g. https://<your-backend-service>.onrender.com
+

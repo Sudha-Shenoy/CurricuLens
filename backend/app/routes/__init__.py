@@ -1,0 +1,3 @@
+"""
+CurricuLens API Routes Package
+"""
