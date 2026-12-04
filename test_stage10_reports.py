@@ -348,6 +348,52 @@ class TestStage10ReportGeneration(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertGreaterEqual(data["total"], 1)
 
+    def test_06_production_fallback_alignment_and_methodology_disclosure(self):
+        """6. Under ENABLE_NEURAL_EMBEDDINGS=false, aligns DBMS+OS (2/5/4) and discloses fallback truthfully."""
+        import os
+        from app.services.analytics_service import run_missing_integrated_analytics
+
+        prev = os.environ.get("ENABLE_NEURAL_EMBEDDINGS")
+        try:
+            os.environ["ENABLE_NEURAL_EMBEDDINGS"] = "false"
+            ov = run_missing_integrated_analytics("doc_vtu_mca_2024", "doc_vtu_mca_2026", force_refresh=True)
+            st5 = ov["stage5_semantic_comparison"]["statistics"]
+            self.assertEqual(st5["aligned_subjects_count"], 2)
+            self.assertEqual(st5["added_subjects_count"], 5)
+            self.assertEqual(st5["removed_subjects_count"], 4)
+            aligned_pairs = {
+                (p["base_subject_code"], p["target_subject_code"])
+                for p in ov["stage5_semantic_comparison"]["aligned_subjects"]
+            }
+            self.assertEqual(aligned_pairs, {("MMC103", "1MMC102"), ("MMC104", "1MMC105")})
+
+            resp = self.client.post(
+                "/api/reports/generate",
+                json={
+                    "base_doc_id": "doc_vtu_mca_2024",
+                    "target_doc_id": "doc_vtu_mca_2026",
+                    "auto_analyze_missing": False,
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            meta = resp.json()
+            p = REPORTS_DIR / meta["filename"]
+            self.created_files.append(p)
+
+            with pymupdf.open(str(p)) as pdf_doc:
+                joined = "\n".join(pdf_doc[i].get_text() for i in range(pdf_doc.page_count))
+                self.assertEqual(pdf_doc.page_count, 15)
+                self.assertNotIn("all-MiniLM-L6-v2", joined)
+                self.assertNotIn("&amp;", joined)
+                self.assertIn("lexical-semantic fallback", joined.lower())
+                self.assertIn("No Longer Assessable", joined)
+                self.assertIn("Resolved with Evidence", joined)
+        finally:
+            if prev is None:
+                os.environ.pop("ENABLE_NEURAL_EMBEDDINGS", None)
+            else:
+                os.environ["ENABLE_NEURAL_EMBEDDINGS"] = prev
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

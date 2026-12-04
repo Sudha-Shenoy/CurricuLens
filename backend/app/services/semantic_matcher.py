@@ -113,6 +113,36 @@ def get_sentence_transformer_model(model_name: str = DEFAULT_MODEL_NAME):
         return None
 
 
+def get_active_matching_metadata(model_name: str = DEFAULT_MODEL_NAME) -> Dict[str, Any]:
+    """
+    Reports the actual semantic matching engine active in the current runtime
+    without triggering heavy neural model imports when neural embeddings are disabled.
+    """
+    if _is_neural_embeddings_enabled() and get_sentence_transformer_model(model_name) is not None:
+        return {
+            "matching_backend": "neural_embeddings",
+            "neural_embeddings_used": True,
+            "model_name": model_name,
+            "method_label": f"Dense Vector Embeddings (SentenceTransformer {model_name})",
+            "disclosure": (
+                f"Dense vector embeddings ({model_name}) with cosine similarity "
+                "across normalized topics and course outcomes"
+            ),
+        }
+
+    return {
+        "matching_backend": "lexical_semantic_fallback",
+        "neural_embeddings_used": False,
+        "model_name": model_name,
+        "method_label": "Lexical-Semantic Similarity Fallback (Token-Set Jaccard, Substring Containment & Bigram Overlap)",
+        "disclosure": (
+            "Memory-safe lexical-semantic fallback similarity (token-set Jaccard, "
+            "substring containment, and character bigram overlap; neural dense embeddings "
+            "disabled or unavailable in active runtime)"
+        ),
+    }
+
+
 def get_embeddings(texts: List[str], model_name: str = DEFAULT_MODEL_NAME) -> np.ndarray:
     """
     Generates normalized dense embeddings for a list of texts.

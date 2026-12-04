@@ -45,6 +45,7 @@ from app.services.analytics_service import (
     AnalyticsValidationError,
 )
 from app.services.document_store import get_document
+from app.services.semantic_matcher import get_active_matching_metadata
 from app.services.storage_utils import (
     get_subdir,
     get_store_lock,
@@ -454,6 +455,17 @@ def generate_comprehensive_pdf_report(
     evolution = overview["curriculum_evolution"]
     avail = overview["data_availability"]
 
+    matching_engine = (s5.get("matching_engine") if isinstance(s5, dict) else None) or get_active_matching_metadata()
+    neural_used = bool(matching_engine.get("neural_embeddings_used"))
+
+    def _fmt_point_change_from_reduction(reduction_val: Any) -> str:
+        if reduction_val is None:
+            return "N/A"
+        val = float(reduction_val)
+        if abs(val) < 1e-9:
+            return "0.0%"
+        return f"{-val:+.1f}%"
+
     now_utc = datetime.now(timezone.utc)
     ts_slug = now_utc.strftime("%Y%m%d_%H%M%S")
     short_uid = uuid.uuid4().hex[:6]
@@ -651,10 +663,16 @@ def generate_comprehensive_pdf_report(
                 f"and {unconf_cnt} unconfirmed finding(s) ({unconf_pts} pts; "
                 f"{s7['target']['total_risks']} observed / {s7['target']['total_risk_points']} pts total)"
             )
+        gross_chg_str = _fmt_point_change_from_reduction(c7.get("risk_reduction_pct", 0.0))
         exec_bullets.append(
             f"<b>Predictive Risk Posture (PCRA):</b> Baseline identified {s7['baseline']['total_risks']} risks "
-            f"({s7['baseline']['total_risk_points']} pts) versus {target_risk_phrase}, "
-            f"reflecting a {c7['risk_reduction_pct']}% confirmed risk-point reduction with {c7['resolved_risks_count']} resolved baseline findings."
+            f"({s7['baseline']['total_risk_points']} pts) versus {target_risk_phrase} "
+            f"({gross_chg_str} gross confirmed risk-point change). Baseline breakdown: "
+            f"{c7['resolved_risks_count']} ({c7.get('resolved_points', 0)} pts) resolved with evidence, "
+            f"{c7['persistent_risks_count']} ({c7.get('persistent_points', 0)} pts) persistent across schemes, "
+            f"and {c7['no_longer_assessable_count']} ({c7.get('no_longer_assessable_points', 0)} pts) no longer assessable "
+            f"due to phased-out courses (not counted as evidenced remediation), with "
+            f"{c7['newly_detected_risks_count']} ({c7.get('newly_detected_points', 0)} pts) newly detected confirmed target risks."
         )
     if include_stage8 and s8.get("base_available") and s8.get("target_available"):
         exec_bullets.append(
@@ -724,6 +742,7 @@ def generate_comprehensive_pdf_report(
             story.append(_callout_box("Semantic Comparison Not Generated", s5.get("message") or "Run Semantic Syllabus Comparison to populate this section.", styles, bg=COLOR_LIGHT_AMBER, border=COLOR_AMBER, title_color=COLOR_AMBER))
         else:
             st5 = s5["statistics"]
+            sim_metric_label = "cosine" if neural_used else "lexical-semantic"
             s5_rows = [
                 ["Comparison Dimension", "Value", "Description"],
                 ["Aligned Subjects", str(st5["aligned_subjects_count"]), "Matched canonical subject pairs across baseline and target"],
@@ -731,7 +750,7 @@ def generate_comprehensive_pdf_report(
                 ["Phased-Out Subjects", str(st5["removed_subjects_count"]), "Baseline courses discontinued in the target syllabus"],
                 ["Ambiguous Subject Candidates", str(st5["ambiguous_subjects_count"]), "Candidate pairs flagged for committee disambiguation"],
                 ["Total Topic Records Analyzed", str(st5["total_topics_analyzed"]), "All aligned, added, and removed topic comparisons"],
-                ["Unchanged Topics", str(st5["unchanged_topics"]), "High semantic similarity (>= 0.82 cosine threshold)"],
+                ["Unchanged Topics", str(st5["unchanged_topics"]), f"High {sim_metric_label} similarity (>= 0.82 threshold)"],
                 ["Modified Topics", str(st5["modified_topics"]), "Substantially revised wording or scope (0.60 – 0.82)"],
                 ["Added Topics", str(st5["added_topics"]), "Newly introduced topics across aligned and new courses"],
                 ["Removed Topics", str(st5["removed_topics"]), "Discontinued topics across aligned and phased-out courses"],
@@ -953,11 +972,14 @@ def generate_comprehensive_pdf_report(
             if c7:
                 story.append(Paragraph("Multi-Version Risk Lifecycle Reconciliation", styles["h2"]))
                 retained_delta = c7.get("retained_severity_change_pct", c7.get("matched_risk_reduction_pct", 0))
+                assessable_chg_str = _fmt_point_change_from_reduction(c7.get("matched_assessable_reduction_pct", 0))
+                retained_chg_str = _fmt_point_change_from_reduction(retained_delta)
+                gross_chg_str = _fmt_point_change_from_reduction(c7.get("risk_reduction_pct", 0))
                 lc_rows = [
                     ["Lifecycle Classification / Metric", "Risk Count / Rate", "Risk Points / Change", "Interpretation & Scope"],
-                    ["Resolved with Evidence", str(c7["resolved_risks_count"]), f"{c7.get('resolved_points', 0)} pts", "Baseline deficiencies remediated in aligned target courses"],
-                    ["Persistent Across Schemes", str(c7["persistent_risks_count"]), f"{c7.get('persistent_points', 0)} pts", "Retained risks present at identical severity across versions"],
-                    ["No Longer Assessable", str(c7["no_longer_assessable_count"]), f"{c7.get('no_longer_assessable_points', 0)} pts", "Risks linked to phased-out baseline courses"],
+                    ["Resolved with Evidence", str(c7["resolved_risks_count"]), f"{c7.get('resolved_points', 0)} pts", "Baseline deficiencies remediated with verified evidence in aligned target courses or scheme rules"],
+                    ["Persistent Across Schemes", str(c7["persistent_risks_count"]), f"{c7.get('persistent_points', 0)} pts", "Retained risks present at identical severity across baseline and target"],
+                    ["No Longer Assessable (Phased-Out Courses)", str(c7["no_longer_assessable_count"]), f"{c7.get('no_longer_assessable_points', 0)} pts", "Linked to discontinued baseline courses; excluded from evidenced remediation"],
                     ["Newly Detected (Confirmed)", str(c7["newly_detected_risks_count"]), f"{c7.get('newly_detected_points', 0)} pts", "New confirmed risks introduced in target syllabus"],
                     ["Unconfirmed Review Findings", str(c7.get("unconfirmed_findings_count", 0)), f"{c7.get('unconfirmed_review_points', 0)} pts", "Insufficient-evidence flags held separately for faculty review"],
                     [
@@ -967,22 +989,22 @@ def generate_comprehensive_pdf_report(
                         f"Share of risks carried unchanged from baseline ({c7.get('persistent_match_pct_baseline', 0)}%) and present in target ({c7.get('persistent_match_pct_target', 0)}%)",
                     ],
                     [
-                        "Matched Assessable-Scope Risk Reduction",
-                        f"-{c7.get('matched_assessable_reduction_pct', 0)}%",
+                        "Assessable-Scope Risk-Point Change",
+                        assessable_chg_str,
                         f"{c7.get('matched_assessable_base_points', 0)} -> {c7.get('matched_assessable_target_points', 0)} pts",
-                        f"Risk-point decrease across {c7['resolved_risks_count'] + c7['persistent_risks_count']} matched assessable baseline findings (resolved + persistent)",
+                        f"Point change across {c7['resolved_risks_count'] + c7['persistent_risks_count']} assessable baseline findings (resolved + persistent; excludes phased-out courses)",
                     ],
                     [
                         "Retained Severity Change",
-                        f"{retained_delta}%",
+                        retained_chg_str,
                         f"{c7.get('persistent_points', 0)} -> {c7.get('persistent_points', 0)} pts",
                         "Severity change measured solely within persistent retained risks",
                     ],
                     [
-                        "Overall Confirmed Risk Reduction",
-                        f"-{c7['risk_reduction_pct']}%",
+                        "Gross Confirmed Risk-Point Change",
+                        gross_chg_str,
                         f"{b7['total_risk_points']} -> {t7['confirmed_risk_points']} pts",
-                        c7.get("trend_label") or "—",
+                        f"{c7.get('trend_label') or '—'} (reflects both evidenced remediation and unassessable phased-out baseline courses)",
                     ],
                 ]
                 story.append(_styled_table(lc_rows, [145, 80, 82, 192], styles))
@@ -1239,7 +1261,7 @@ def generate_comprehensive_pdf_report(
             "6. Total Identified Risks (PCRA)",
             f"{k_s7['base_count']} ({k_s7['base_points']} pts)" if k_s7.get("base_count") is not None else "Not Analyzed",
             f"{k_s7['target_confirmed_count']} conf / {k_s7['target_observed_count']} obs" if k_s7.get("target_confirmed_count") is not None else "Not Analyzed",
-            f"-{k_s7['reduction_pct']}% risk pts" if k_s7.get("reduction_pct") is not None else "Partial / Not Analyzed",
+            f"{_fmt_point_change_from_reduction(k_s7['reduction_pct'])} gross pts" if k_s7.get("reduction_pct") is not None else "Partial / Not Analyzed",
         ])
         k_hc = kpis["high_and_critical_risks"]
         kpi_rows.append([
@@ -1319,8 +1341,11 @@ def generate_comprehensive_pdf_report(
     cur_sec += 1
     story.append(Spacer(1, 10))
     story.extend(_section_heading(f"{cur_sec}.", "Methodology and Limitations", styles))
+    disclosure_txt = str(matching_engine.get("disclosure") or "")
+    if disclosure_txt:
+        disclosure_txt = disclosure_txt[0].lower() + disclosure_txt[1:]
     meth_points = [
-        "<b>Semantic Syllabus Comparison:</b> Uses canonical subject alignment (code normalization + academic title/content similarity gating) followed by dense vector embeddings (all-MiniLM-L6-v2) with thresholds: Unchanged (>= 0.82), Modified (0.60–0.82), Needs Review (0.45–0.60).",
+        f"<b>Semantic Syllabus Comparison:</b> Uses canonical subject alignment (code normalization + academic title, unit/topic, and CO content similarity gating) followed by {_safe_text(disclosure_txt)} with thresholds: Unchanged (>= 0.82), Modified (0.60–0.82), Needs Review (0.45–0.60).",
         "<b>Curriculum Readiness Index (CRI):</b> Weighted composite score (0–100) across 6 dimensions with dynamic weight renormalization when an assessment dimension is non-assessable.",
         "<b>Predictive Curriculum Risk Assessment (PCRA):</b> Deterministic rule-based vulnerability scanner scoring findings via Likelihood (1–5) × Impact (1–5) × 4 (Critical 80–100, High 60–79, Medium 35–59, Low 4–34), separating confirmed risks from insufficient-evidence alerts and distinguishing persistent risk retention ratios from assessable-scope vs. gross risk reduction.",
         "<b>Bloom's Taxonomy Evaluation:</b> Contextual action-verb and object-phrase classification across Revised Bloom's Levels L1–L6, splitting LOTS (L1–L2) vs HOTS (L3–L6), flagging ambiguous/compound COs, and separating source-declared Bloom's tags (where explicitly printed in the PDF) from independent CurricuLens classifications.",
@@ -1352,9 +1377,9 @@ def generate_comprehensive_pdf_report(
 
     formula_rows = [
         ["Module", "Calculation Summary / Key Thresholds"],
-        ["Semantic Syllabus Comparison", "Cosine similarity via all-MiniLM-L6-v2; Unchanged >= 0.82, Modified >= 0.60, Needs Review >= 0.45."],
+        ["Semantic Syllabus Comparison", f"{matching_engine.get('method_label', 'Semantic similarity')}; Unchanged >= 0.82, Modified >= 0.60, Needs Review >= 0.45."],
         ["Curriculum Readiness Index (CRI)", "Weighted average of assessable dimensions (20% Structure, 20% Outcomes, 20% Topics, 15% Theory-Lab, 15% Progression, 10% Assessment)."],
-        ["Predictive Risk Assessment (PCRA)", "Risk Score = Likelihood (1-5) * Impact (1-5) * 4; Gross Reduction % = (Base Points - Target Confirmed Points) / Base Points * 100."],
+        ["Predictive Risk Assessment (PCRA)", "Risk Score = Likelihood (1-5) * Impact (1-5) * 4; Gross Point Change % = (Target Confirmed Points - Base Points) / Base Points * 100."],
         ["Bloom's Taxonomy Evaluation", "LOTS = L1 (Remember) + L2 (Understand); HOTS = L3 (Apply) + L4 (Analyze) + L5 (Evaluate) + L6 (Create)."],
     ]
     story.append(_styled_table(formula_rows, [120, 379], styles))

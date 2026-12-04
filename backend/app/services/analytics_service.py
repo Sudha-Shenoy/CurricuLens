@@ -20,6 +20,7 @@ from app.services import comparison_store, cri_store, pcra_store, blooms_store
 from app.services.document_store import get_document
 from app.services.comparison_store import get_all_comparisons, invalidate_comparisons_for_doc
 from app.services.syllabus_comparison import compare_syllabuses, align_subjects
+from app.services.semantic_matcher import get_active_matching_metadata
 from app.services.cri_store import (
     get_cri_analysis,
     save_cri_analysis,
@@ -300,6 +301,9 @@ def _build_stage5_section(comp: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "status": "complete",
         "comparison_id": comp.get("comparison_id"),
         "created_at": comp.get("created_at"),
+        "matching_engine": comp.get("matching_engine") or get_active_matching_metadata(
+            (comp.get("config") or {}).get("model_name", "all-MiniLM-L6-v2")
+        ),
         "statistics": {
             "total_base_subjects": stats.get("total_base_subjects"),
             "total_target_subjects": stats.get("total_target_subjects"),
@@ -958,15 +962,21 @@ def _build_evolution_summary(
         b_pts = stage7["baseline"]["total_risk_points"]
         t_cnt = stage7["target"]["confirmed_risks"]
         t_pts = stage7["target"]["confirmed_risk_points"]
+        red_pct = float(comp.get("risk_reduction_pct") or 0.0)
+        chg_str = "0.0%" if abs(red_pct) < 1e-9 else f"{-red_pct:+.1f}%"
+        res_pts = comp.get("resolved_points", 0)
+        pers_pts = comp.get("persistent_points", 0)
+        nla_pts = comp.get("no_longer_assessable_points", 0)
+        new_pts = comp.get("newly_detected_points", 0)
         highlights.append({
             "area": "Predictive Risk Trajectory",
             "module": "Predictive Curriculum Risk Assessment (PCRA)",
-            "metric": f"{b_cnt} ({b_pts} pts) → {t_cnt} Confirmed ({t_pts} pts) | -{comp['risk_reduction_pct']}%",
+            "metric": f"{b_cnt} ({b_pts} pts) → {t_cnt} Confirmed ({t_pts} pts) | {chg_str} gross pts",
             "evidence": (
-                f"{comp['resolved_risks_count']} baseline risks resolved with evidence, "
-                f"{comp['persistent_risks_count']} persistent across schemes, "
-                f"{comp['no_longer_assessable_count']} no longer assessable due to phased-out courses, "
-                f"and {comp['newly_detected_risks_count']} newly detected confirmed risks."
+                f"{comp['resolved_risks_count']} baseline risks ({res_pts} pts) resolved with evidence, "
+                f"{comp['persistent_risks_count']} ({pers_pts} pts) persistent across schemes, "
+                f"{comp['no_longer_assessable_count']} ({nla_pts} pts) no longer assessable due to phased-out courses "
+                f"(excluded from evidenced remediation), and {comp['newly_detected_risks_count']} ({new_pts} pts) newly detected confirmed risks."
                 + (
                     f" ({comp['unconfirmed_findings_count']} additional unconfirmed observation under review.)"
                     if comp.get("unconfirmed_findings_count") else ""

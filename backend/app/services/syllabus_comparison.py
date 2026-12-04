@@ -18,6 +18,7 @@ from app.services.semantic_matcher import (
     compute_similarity_matrix,
     compute_single_similarity,
     generate_explanation,
+    get_active_matching_metadata,
     DEFAULT_MODEL_NAME,
     DEFAULT_UNCHANGED_THRESHOLD,
     DEFAULT_MODIFIED_THRESHOLD,
@@ -127,6 +128,50 @@ def compute_academic_title_similarity(
     return float(max(emb_sim, 0.4 * emb_sim + 0.6 * lex_score))
 
 
+def _extract_topic_strings(subject: Dict[str, Any], limit: int = 80) -> List[str]:
+    """Extracts unique cleaned topic strings across all units of a subject."""
+    topics: List[str] = []
+    seen = set()
+    for u in subject.get("units", []) or []:
+        for t in u.get("topics", []) or []:
+            txt = t.get("topic") if isinstance(t, dict) else str(t)
+            cleaned = " ".join((txt or "").split()).strip()
+            key = cleaned.lower()
+            if len(cleaned) >= 3 and key not in seen:
+                seen.add(key)
+                topics.append(cleaned)
+                if len(topics) >= limit:
+                    return topics
+    return topics
+
+
+def _extract_domain_keywords(subject: Dict[str, Any]) -> set:
+    """Extracts meaningful domain vocabulary from unit titles, topics, and course outcomes."""
+    import re
+    chunks: List[str] = []
+    for u in subject.get("units", []) or []:
+        ut = (u.get("unit_title") or "").strip()
+        if ut and not re.match(r"^(?:unit|module|chapter|part)\s*[-:]?\s*\d+$", ut, re.I):
+            chunks.append(ut)
+        for t in u.get("topics", []) or []:
+            txt = t.get("topic") if isinstance(t, dict) else str(t)
+            if txt:
+                chunks.append(txt)
+    for c in subject.get("course_outcomes", []) or []:
+        if c.get("description"):
+            chunks.append(c["description"])
+
+    stop = {
+        "and", "for", "with", "the", "from", "into", "under", "using", "based",
+        "introduction", "overview", "concepts", "basic", "basics", "fundamentals",
+        "applications", "application", "system", "systems", "course", "unit",
+        "module", "understand", "apply", "analyze", "demonstrate", "ability",
+        "problem", "concepts", "various", "different", "techniques", "methods",
+    }
+    words = set(re.findall(r"\b[a-z]{3,}\b", " ".join(chunks).lower()))
+    return {w for w in words if w not in stop}
+
+
 def compute_content_similarity(
     base_sub: Dict[str, Any],
     target_sub: Dict[str, Any],
@@ -134,30 +179,72 @@ def compute_content_similarity(
 ) -> Tuple[float, float, float]:
     """
     Validates candidate subject alignment against academic content:
-    - Unit titles semantic similarity
+    - Descriptive unit titles (ignoring generic 'Unit 1' / 'Module 1' numbering placeholders)
+    - Extracted unit topics semantic/lexical overlap and shared domain vocabulary
     - Course outcomes (CO) semantic similarity
     Returns (content_sim, unit_sim, co_sim).
     """
-    b_units = [u.get("unit_title", "") for u in base_sub.get("units", []) if u.get("unit_title")]
-    t_units = [u.get("unit_title", "") for u in target_sub.get("units", []) if u.get("unit_title")]
+    import re
+    generic_unit_re = re.compile(r"^(?:unit|module|chapter|part)\s*[-:]?\s*\d+$", re.I)
+
+    b_units = [
+        u.get("unit_title", "").strip()
+        for u in base_sub.get("units", [])
+        if (u.get("unit_title") or "").strip() and not generic_unit_re.match(u.get("unit_title", "").strip())
+    ]
+    t_units = [
+        u.get("unit_title", "").strip()
+        for u in target_sub.get("units", [])
+        if (u.get("unit_title") or "").strip() and not generic_unit_re.match(u.get("unit_title", "").strip())
+    ]
     unit_sim = 0.0
     if b_units and t_units:
         u_mat = compute_similarity_matrix(b_units, t_units, model_name=model_name)
-        unit_sim = float(np.mean(np.max(u_mat, axis=1)))
+        unit_sim = float(0.5 * np.mean(np.max(u_mat, axis=1)) + 0.5 * np.mean(np.max(u_mat, axis=0)))
+
+    b_topics = _extract_topic_strings(base_sub)
+    t_topics = _extract_topic_strings(target_sub)
+    topic_sim = 0.0
+    if b_topics and t_topics:
+        top_mat = compute_similarity_matrix(b_topics, t_topics, model_name=model_name)
+        b_to_t = float(np.mean(np.max(top_mat, axis=1)))
+        t_to_b = float(np.mean(np.max(top_mat, axis=0)))
+        # Weight stronger coverage direction (0.7) so expanded courses (e.g. OS -> OS + Shell Scripting) retain match fidelity
+        topic_sim = 0.70 * max(b_to_t, t_to_b) + 0.30 * min(b_to_t, t_to_b)
+
+    b_kw = _extract_domain_keywords(base_sub)
+    t_kw = _extract_domain_keywords(target_sub)
+    kw_overlap = 0.0
+    if b_kw and t_kw:
+        inter = len(b_kw.intersection(t_kw))
+        kw_containment = inter / min(len(b_kw), len(t_kw))
+        kw_jaccard = inter / len(b_kw.union(t_kw))
+        kw_overlap = 0.80 * kw_containment + 0.20 * kw_jaccard
 
     b_cos = [c.get("description", "") for c in base_sub.get("course_outcomes", []) if c.get("description")]
     t_cos = [c.get("description", "") for c in target_sub.get("course_outcomes", []) if c.get("description")]
     co_sim = 0.0
     if b_cos and t_cos:
         c_mat = compute_similarity_matrix(b_cos, t_cos, model_name=model_name)
-        co_sim = float(np.mean(np.max(c_mat, axis=1)))
+        co_b_to_t = float(np.mean(np.max(c_mat, axis=1)))
+        co_t_to_b = float(np.mean(np.max(c_mat, axis=0)))
+        co_sim = 0.65 * max(co_b_to_t, co_t_to_b) + 0.35 * min(co_b_to_t, co_t_to_b)
 
-    if b_units and b_cos and t_units and t_cos:
-        content_sim = 0.5 * unit_sim + 0.5 * co_sim
-    elif b_units and t_units:
-        content_sim = unit_sim
-    elif b_cos and t_cos:
-        content_sim = co_sim
+    weighted_parts: List[Tuple[float, float]] = []
+    if len(b_units) >= 2 and len(t_units) >= 2:
+        weighted_parts.append((0.20, unit_sim))
+    elif b_units and t_units and unit_sim > 0.0:
+        weighted_parts.append((0.15, unit_sim))
+    if b_topics and t_topics:
+        weighted_parts.append((0.50, max(topic_sim, kw_overlap)))
+    if b_cos and t_cos:
+        weighted_parts.append((0.30, co_sim))
+
+    if weighted_parts:
+        tot_w = sum(w for w, _ in weighted_parts)
+        content_sim = sum(w * v for w, v in weighted_parts) / tot_w
+    elif b_kw and t_kw:
+        content_sim = kw_overlap
     else:
         content_sim = 0.0
 
@@ -266,9 +353,13 @@ def align_subjects(
         score = cand["academic_score"]
         content_sim = cand["content_similarity"]
 
-        # Confirmed alignment: verified title similarity (>= 0.635) and compatible academic content
+        # Confirmed alignment:
+        # 1) Standard multi-signal match (title >= 0.635 & compatible content >= 0.35)
+        # 2) Near-exact normalized title match (title >= 0.85, e.g. DBMS -> DATABASE MANAGEMENT SYSTEM)
+        #    supported by verified topic/unit/CO overlap (>= 0.22) across modernized units
         is_confirmed = (
-            title_sim >= 0.635 and (content_sim >= 0.35 or content_sim == 0.0)
+            (title_sim >= 0.635 and (content_sim >= 0.35 or content_sim == 0.0))
+            or (title_sim >= 0.85 and (content_sim >= 0.22 or content_sim == 0.0))
         )
 
         if is_confirmed:
@@ -943,12 +1034,17 @@ def compare_syllabuses(
         "manually_reviewed_count": 0,
     }
 
+    matching_meta = get_active_matching_metadata(model_name)
+
     result = {
         "success": True,
         "comparison_id": comp_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "matching_engine": matching_meta,
         "config": {
             "model_name": model_name,
+            "matching_backend": matching_meta["matching_backend"],
+            "neural_embeddings_used": matching_meta["neural_embeddings_used"],
             "unchanged_threshold": unchanged_threshold,
             "modified_threshold": modified_threshold,
             "review_threshold": review_threshold,

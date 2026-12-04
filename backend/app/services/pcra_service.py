@@ -1364,12 +1364,14 @@ def compare_curriculum_risks(
         },
         "risk_reduction_pct": confirmed_gross_risk_reduction_pct,
         "confirmed_risk_reduction_pct": confirmed_gross_risk_reduction_pct,
+        "gross_point_change_pct": round(-confirmed_gross_risk_reduction_pct, 1),
         "observed_risk_reduction_pct": gross_risk_reduction_pct,
         "matched_risk_reduction_pct": matched_risk_reduction_pct,
         "retained_severity_change_pct": matched_risk_reduction_pct,
         "matched_assessable_base_points": matched_assessable_base_points,
         "matched_assessable_target_points": matched_assessable_target_points,
         "matched_assessable_reduction_pct": matched_assessable_reduction_pct,
+        "assessable_scope_point_change_pct": round(-matched_assessable_reduction_pct, 1),
         "persistent_match_pct_baseline": persistent_match_pct_baseline,
         "persistent_match_pct_target": persistent_match_pct_target,
         "persistent_match_points_pct_target": persistent_match_points_pct_target,
@@ -1416,18 +1418,21 @@ def compare_curriculum_risks(
             },
             "metric_explanations": {
                 "gross_risk_reduction_pct": (
-                    f"Confirmed gross risk reduction ({confirmed_gross_risk_reduction_pct}%) measures confirmed "
-                    f"academic risk score decrease from {base_score_sum} pts to {target_confirmed_score_sum} pts. "
-                    f"When including unconfirmed administrative exam instructions ({target_unconfirmed_score_sum} pts), the gross reduction is {gross_risk_reduction_pct}%."
+                    f"Gross confirmed risk-point change is {-confirmed_gross_risk_reduction_pct:+.1f}% "
+                    f"({base_score_sum} pts -> {target_confirmed_score_sum} pts). "
+                    f"Only {len(resolved_with_evidence)} baseline findings ({resolved_points} pts) were resolved with evidence; "
+                    f"{len(no_longer_assessable)} findings ({no_longer_assessable_points} pts) became no longer assessable "
+                    f"due to phased-out courses and are excluded from evidenced remediation."
                 ),
                 "matched_risk_reduction_pct": (
-                    f"Retained cohort severity delta is {matched_risk_reduction_pct}% because all {len(persistent_risks)} persistent "
-                    f"matched risk(s) remained unchanged in severity ({matched_base_sum} pts -> {matched_target_sum} pts), representing "
+                    f"Retained persistent severity delta is {-matched_risk_reduction_pct:+.1f}% across {len(persistent_risks)} persistent "
+                    f"risk(s) ({matched_base_sum} pts -> {matched_target_sum} pts), representing "
                     f"{persistent_match_pct_baseline}% of baseline risks ({len(persistent_risks)}/{len(base_risks)}) and "
                     f"{persistent_match_pct_target}% of confirmed target risks ({len(persistent_risks)}/{len(target_confirmed_risks)}, "
-                    f"{persistent_match_points_pct_target}% of target points). Across all matched/assessable baseline elements "
+                    f"{persistent_match_points_pct_target}% of target points). Across assessable baseline scope "
                     f"({len(resolved_with_evidence)} resolved + {len(persistent_risks)} persistent = {matched_assessable_base_points} pts -> "
-                    f"{matched_assessable_target_points} pts), assessable-scope risk reduction is {matched_assessable_reduction_pct}%."
+                    f"{matched_assessable_target_points} pts, excluding phased-out unassessable courses), risk points changed by "
+                    f"{-matched_assessable_reduction_pct:+.1f}%."
                 ),
             },
         },
