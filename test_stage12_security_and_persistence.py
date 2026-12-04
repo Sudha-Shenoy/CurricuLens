@@ -415,7 +415,7 @@ class TestSecurityPersistenceAndBackup(unittest.TestCase):
         self.assertTrue((recovered_dir / "sessions" / f"{self.doc_a1}.json").exists())
 
     def test_08_cors_configuration_enforced(self):
-        """12. CORS permits configured origins and withholds Access-Control-Allow-Origin for unauthorized origins."""
+        """12. CORS permits configured origins (including Render production) and rejects unauthorized origins."""
         allowed_origin = settings.CORS_ORIGINS[0] if settings.CORS_ORIGINS else "http://localhost:5174"
 
         ok_preflight = self.client.options(
@@ -428,6 +428,20 @@ class TestSecurityPersistenceAndBackup(unittest.TestCase):
         )
         self.assertEqual(ok_preflight.status_code, 200)
         self.assertEqual(ok_preflight.headers.get("access-control-allow-origin"), allowed_origin)
+
+        prod_origin = "https://curriculens.onrender.com"
+        self.assertIn(prod_origin, settings.CORS_ORIGINS)
+        prod_preflight = self.client.options(
+            "/api/auth/login",
+            headers={
+                "Origin": prod_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, Accept",
+            },
+        )
+        self.assertEqual(prod_preflight.status_code, 200)
+        self.assertEqual(prod_preflight.headers.get("access-control-allow-origin"), prod_origin)
+        self.assertEqual(prod_preflight.headers.get("access-control-allow-credentials"), "true")
 
         evil_origin = "https://unauthorized-attacker.example"
         bad_preflight = self.client.options(

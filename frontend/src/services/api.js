@@ -3,7 +3,9 @@
  * Provides communication utilities with the FastAPI backend.
  */
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001';
+import { API_BASE_URL, buildApiUrl } from '../config/apiConfig';
+
+export { API_BASE_URL, buildApiUrl };
 export const AUTH_TOKEN_KEY = 'curriculens_auth_token';
 
 export function getStoredAuthToken() {
@@ -63,7 +65,7 @@ async function authorizedFetch(url, options = {}) {
 
 export async function fetchHealthStatus() {
   try {
-    const response = await fetch(`${API_BASE_URL}/health`, {
+    const response = await fetch(buildApiUrl('/health'), {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
@@ -93,7 +95,7 @@ export async function fetchHealthStatus() {
 
 export async function fetchRootInfo() {
   try {
-    const response = await fetch(`${API_BASE_URL}/`, {
+    const response = await fetch(buildApiUrl('/'), {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
@@ -120,7 +122,7 @@ export async function uploadSyllabusPdf(file) {
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/upload`, {
+  const response = await authorizedFetch(buildApiUrl('/api/upload'), {
     method: 'POST',
     body: formData,
   });
@@ -147,7 +149,7 @@ export async function uploadMultipleSyllabusPdfs(files) {
     formData.append('files', file);
   }
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/upload/multiple`, {
+  const response = await authorizedFetch(buildApiUrl('/api/upload/multiple'), {
     method: 'POST',
     body: formData,
   });
@@ -169,7 +171,7 @@ export async function uploadMultipleSyllabusPdfs(files) {
  * @returns {Promise<Object>} Structured academic data response
  */
 export async function structureSyllabus(docId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/structure/${encodeURIComponent(docId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/structure/${encodeURIComponent(docId)}`), {
     method: 'POST',
     headers: {
       'Accept': 'application/json',
@@ -193,7 +195,7 @@ export async function structureSyllabus(docId) {
  * @returns {Promise<Object>} Batch structuring result object
  */
 export async function structureMultipleSyllabuses(docIds) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/structure/multiple`, {
+  const response = await authorizedFetch(buildApiUrl('/api/structure/multiple'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -230,7 +232,7 @@ export async function compareSyllabuses(baseDocId, targetDocId, config = {}) {
     review_threshold: config.reviewThreshold !== undefined ? config.reviewThreshold : 0.45,
   };
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/compare`, {
+  const response = await authorizedFetch(buildApiUrl('/api/compare'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -256,7 +258,7 @@ export async function compareSyllabuses(baseDocId, targetDocId, config = {}) {
  * @returns {Promise<Object>} Comparison result
  */
 export async function fetchComparison(comparisonId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/compare/${encodeURIComponent(comparisonId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/compare/${encodeURIComponent(comparisonId)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -283,7 +285,7 @@ export async function fetchComparison(comparisonId) {
  * @returns {Promise<Object>} Updated comparison response
  */
 export async function submitReviewAction(comparisonId, matchId, action, userNotes = '') {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/compare/${encodeURIComponent(comparisonId)}/review`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/compare/${encodeURIComponent(comparisonId)}/review`), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -312,7 +314,7 @@ export async function submitReviewAction(comparisonId, matchId, action, userNote
  * @returns {Promise<Object>} List of comparisons
  */
 export async function listComparisons() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/compare`, {
+  const response = await authorizedFetch(buildApiUrl('/api/compare'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -340,7 +342,7 @@ export async function listComparisons() {
  * @returns {Promise<Object>} Framework metadata
  */
 export async function fetchCRIFramework() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/cri/framework`, {
+  const response = await authorizedFetch(buildApiUrl('/api/cri/framework'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -368,7 +370,7 @@ export async function analyzeCRI(docId, customWeights = null) {
     payload.weights = customWeights;
   }
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/cri/analyze`, {
+  const response = await authorizedFetch(buildApiUrl('/api/cri/analyze'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -404,7 +406,7 @@ export async function compareCRI(baseDocId, targetDocId, customWeights = null, b
     payload.weights = customWeights;
   }
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/cri/compare`, {
+  const response = await authorizedFetch(buildApiUrl('/api/cri/compare'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -427,7 +429,7 @@ export async function compareCRI(baseDocId, targetDocId, customWeights = null, b
  * @returns {Promise<Object>} CRI analysis object
  */
 export async function fetchCRIAnalysis(idOrDocId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/cri/${encodeURIComponent(idOrDocId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/cri/${encodeURIComponent(idOrDocId)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -446,7 +448,7 @@ export async function fetchCRIAnalysis(idOrDocId) {
  * @returns {Promise<Object>} List of analyses
  */
 export async function listCRIAnalyses() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/cri/list`, {
+  const response = await authorizedFetch(buildApiUrl('/api/cri/list'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -472,7 +474,7 @@ export async function listCRIAnalyses() {
  * @returns {Promise<Object>} Framework metadata
  */
 export async function fetchPCRAFramework() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/pcra/framework`, {
+  const response = await authorizedFetch(buildApiUrl('/api/pcra/framework'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -492,7 +494,7 @@ export async function fetchPCRAFramework() {
  * @returns {Promise<Object>} Comprehensive PCRA risk evaluation response
  */
 export async function analyzePCRA(docId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/pcra/analyze`, {
+  const response = await authorizedFetch(buildApiUrl('/api/pcra/analyze'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -524,7 +526,7 @@ export async function comparePCRA(baseDocId, targetDocId, baseLabel = 'Baseline 
     target_label: targetLabel,
   };
 
-  const response = await authorizedFetch(`${API_BASE_URL}/api/pcra/compare`, {
+  const response = await authorizedFetch(buildApiUrl('/api/pcra/compare'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -547,7 +549,7 @@ export async function comparePCRA(baseDocId, targetDocId, baseLabel = 'Baseline 
  * @returns {Promise<Object>} PCRA analysis object
  */
 export async function fetchPCRAAnalysis(idOrDocId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/pcra/${encodeURIComponent(idOrDocId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/pcra/${encodeURIComponent(idOrDocId)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -571,7 +573,7 @@ export async function fetchPCRAAnalysis(idOrDocId) {
  */
 export async function updateRiskStatus(idOrDocId, riskId, newStatus, notes = '') {
   const response = await authorizedFetch(
-    `${API_BASE_URL}/api/pcra/${encodeURIComponent(idOrDocId)}/risks/${encodeURIComponent(riskId)}/status`,
+    buildApiUrl(`/api/pcra/${encodeURIComponent(idOrDocId)}/risks/${encodeURIComponent(riskId)}/status`),
     {
       method: 'PATCH',
       headers: {
@@ -597,7 +599,7 @@ export async function updateRiskStatus(idOrDocId, riskId, newStatus, notes = '')
  * @returns {Promise<Object>} List of analyses
  */
 export async function listPCRAAnalyses() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/pcra/list`, {
+  const response = await authorizedFetch(buildApiUrl('/api/pcra/list'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -620,7 +622,7 @@ export async function listPCRAAnalyses() {
  * @returns {Promise<Object>} Framework metadata object
  */
 export async function fetchBloomsFramework() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/framework`, {
+  const response = await authorizedFetch(buildApiUrl('/api/blooms/framework'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -640,7 +642,7 @@ export async function fetchBloomsFramework() {
  * @returns {Promise<Object>} Bloom's evaluation results
  */
 export async function analyzeBlooms(docId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/analyze`, {
+  const response = await authorizedFetch(buildApiUrl('/api/blooms/analyze'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -665,7 +667,7 @@ export async function analyzeBlooms(docId) {
  * @returns {Promise<Object>} Comparative Bloom's evaluation result
  */
 export async function compareBlooms(baseDocId, targetDocId, baseLabel = 'Baseline Syllabus', targetLabel = 'Target Syllabus') {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/compare`, {
+  const response = await authorizedFetch(buildApiUrl('/api/blooms/compare'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -692,7 +694,7 @@ export async function compareBlooms(baseDocId, targetDocId, baseLabel = 'Baselin
  * @returns {Promise<Object>} Bloom's analysis object
  */
 export async function fetchBloomsAnalysis(idOrDocId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/analysis/${encodeURIComponent(idOrDocId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/blooms/analysis/${encodeURIComponent(idOrDocId)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -712,7 +714,7 @@ export async function fetchBloomsAnalysis(idOrDocId) {
  * @returns {Promise<Object>} Comparative Bloom's result
  */
 export async function fetchBloomsComparison(compId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/comparison/${encodeURIComponent(compId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/blooms/comparison/${encodeURIComponent(compId)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -738,7 +740,7 @@ export async function fetchBloomsComparison(compId) {
  */
 export async function updateBloomsReview(idOrDocId, outcomeId, newStatus, notes = '', overriddenLevel = null, subjectCode = '') {
   const response = await authorizedFetch(
-    `${API_BASE_URL}/api/blooms/review/${encodeURIComponent(idOrDocId)}/${encodeURIComponent(outcomeId)}`,
+    buildApiUrl(`/api/blooms/review/${encodeURIComponent(idOrDocId)}/${encodeURIComponent(outcomeId)}`),
     {
       method: 'PATCH',
       headers: {
@@ -766,7 +768,7 @@ export async function updateBloomsReview(idOrDocId, outcomeId, newStatus, notes 
  * @returns {Promise<Object>} List of analyses
  */
 export async function listBloomsAnalyses() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/blooms/list`, {
+  const response = await authorizedFetch(buildApiUrl('/api/blooms/list'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -796,7 +798,7 @@ export async function fetchIntegratedOverview(baseDocId, targetDocId) {
     base_doc_id: baseDocId,
     target_doc_id: targetDocId,
   });
-  const response = await authorizedFetch(`${API_BASE_URL}/api/analytics/overview?${params.toString()}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/analytics/overview?${params.toString()}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -819,7 +821,7 @@ export async function fetchIntegratedOverview(baseDocId, targetDocId) {
  * @returns {Promise<Object>} Consolidated overview payload
  */
 export async function runIntegratedAnalytics(baseDocId, targetDocId, forceRefresh = false) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/analytics/analyze`, {
+  const response = await authorizedFetch(buildApiUrl('/api/analytics/analyze'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -849,7 +851,7 @@ export async function runIntegratedAnalytics(baseDocId, targetDocId, forceRefres
  * @returns {Promise<Object>} Generated report metadata including download_url
  */
 export async function generatePdfReport(payload) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/reports/generate`, {
+  const response = await authorizedFetch(buildApiUrl('/api/reports/generate'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -872,7 +874,7 @@ export async function generatePdfReport(payload) {
  * @returns {Promise<Blob>} Validated PDF Blob
  */
 export async function downloadPdfReport(reportIdOrFilename, saveAsFilename = null) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/reports/download/${encodeURIComponent(reportIdOrFilename)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/reports/download/${encodeURIComponent(reportIdOrFilename)}`), {
     method: 'GET',
     headers: {
       'Accept': 'application/pdf',
@@ -912,7 +914,7 @@ export async function downloadPdfReport(reportIdOrFilename, saveAsFilename = nul
  * @returns {Promise<Object>} List of report metadata entries
  */
 export async function listPdfReports() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/reports/list`, {
+  const response = await authorizedFetch(buildApiUrl('/api/reports/list'), {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -931,7 +933,7 @@ export async function listPdfReports() {
 // ============================================================================
 
 export async function registerUser({ name, email, password, confirmPassword }) {
-  const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+  const response = await fetch(buildApiUrl('/api/auth/register'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -960,7 +962,7 @@ export async function registerUser({ name, email, password, confirmPassword }) {
 }
 
 export async function loginUser({ email, password }) {
-  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+  const response = await fetch(buildApiUrl('/api/auth/login'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -989,7 +991,7 @@ export async function fetchCurrentUser() {
     throw new Error('No active session token');
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+  const response = await fetch(buildApiUrl('/api/auth/me'), {
     method: 'GET',
     headers: buildAuthHeaders({ Accept: 'application/json' }),
   });
@@ -1006,7 +1008,7 @@ export async function logoutUser() {
   const token = getStoredAuthToken();
   try {
     if (token) {
-      await fetch(`${API_BASE_URL}/api/auth/logout`, {
+      await fetch(buildApiUrl('/api/auth/logout'), {
         method: 'POST',
         headers: buildAuthHeaders({ Accept: 'application/json' }),
       });
@@ -1017,7 +1019,7 @@ export async function logoutUser() {
 }
 
 export async function listStoredDocuments() {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/documents`, {
+  const response = await authorizedFetch(buildApiUrl('/api/documents'), {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });
@@ -1030,7 +1032,7 @@ export async function listStoredDocuments() {
 }
 
 export async function fetchStoredDocument(docId) {
-  const response = await authorizedFetch(`${API_BASE_URL}/api/documents/${encodeURIComponent(docId)}`, {
+  const response = await authorizedFetch(buildApiUrl(`/api/documents/${encodeURIComponent(docId)}`), {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

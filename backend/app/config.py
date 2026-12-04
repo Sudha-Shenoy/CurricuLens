@@ -18,7 +18,13 @@ else:
     load_dotenv()
 
 
-def _resolve_cors_origins(raw_cors: str) -> list[str]:
+PRODUCTION_FRONTEND_ORIGIN = "https://curriculens.onrender.com"
+
+
+def _resolve_cors_origins(
+    raw_cors: str,
+    required_origins: list[str] | None = None,
+) -> list[str]:
     """Parses comma-separated CORS origins cleanly and strips unsafe wildcards for credentialed requests."""
     origins: list[str] = []
     for origin in (raw_cors or "").split(","):
@@ -27,6 +33,10 @@ def _resolve_cors_origins(raw_cors: str) -> list[str]:
             continue
         if cleaned not in origins:
             origins.append(cleaned)
+    for req in required_origins or []:
+        cleaned_req = req.strip().rstrip("/")
+        if cleaned_req and cleaned_req != "*" and cleaned_req not in origins:
+            origins.append(cleaned_req)
     return origins
 
 
@@ -68,14 +78,17 @@ class Settings:
     # Configurable persistent storage root
     DATA_DIR: Path = resolve_data_dir()
 
-    # CORS configuration (explicit origins only)
+    # CORS configuration (explicit origins only; never wildcard '*' with credentials)
     _default_cors = (
-        ""
+        PRODUCTION_FRONTEND_ORIGIN
         if APP_ENV == "production"
-        else "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
+        else f"http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,{PRODUCTION_FRONTEND_ORIGIN}"
     )
-    _raw_cors = os.getenv("CORS_ORIGINS", _default_cors)
-    CORS_ORIGINS: list[str] = _resolve_cors_origins(_raw_cors)
+    _raw_cors = os.getenv("CORS_ORIGINS") or _default_cors
+    CORS_ORIGINS: list[str] = _resolve_cors_origins(
+        _raw_cors,
+        required_origins=[PRODUCTION_FRONTEND_ORIGIN],
+    )
 
 
 settings = Settings()

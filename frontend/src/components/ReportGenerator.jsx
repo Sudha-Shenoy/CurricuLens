@@ -26,6 +26,7 @@ import {
   fetchComparison,
   listPdfReports,
   API_BASE_URL,
+  buildApiUrl,
 } from '../services/api.js';
 
 function formatBytes(bytes) {
@@ -584,7 +585,7 @@ export default function ReportGenerator({
             <span>
               Direct backend endpoint:{' '}
               <a
-                href={`${API_BASE_URL}${generatedReport.download_url}`}
+                href={buildApiUrl(generatedReport.download_url)}
                 target="_blank"
                 rel="noreferrer"
                 style={{ color: '#2563eb', fontWeight: 600 }}

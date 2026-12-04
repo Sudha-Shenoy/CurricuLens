@@ -25,7 +25,7 @@ services:
       - key: CURRICULENS_DATA_DIR
         value: /var/data/curriculens
       - key: CORS_ORIGINS
-        sync: false  # Set to exact deployed frontend URL(s), e.g. https://<your-frontend-service>.onrender.com
+        value: https://curriculens.onrender.com
 
   - type: web
     name: curriculens-frontend
@@ -34,6 +34,6 @@ services:
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     envVars:
-      - key: VITE_API_URL
-        sync: false  # Set to exact deployed backend URL, e.g. https://<your-backend-service>.onrender.com
+      - key: VITE_API_BASE_URL
+        value: https://curriculens-backend.onrender.com
 

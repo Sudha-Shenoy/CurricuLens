@@ -2,7 +2,7 @@
 
 This guide describes how to deploy **CurricuLens** (React + Vite frontend and FastAPI backend) to Render cleanly after completing pre-deployment backup and security hardening.
 
-> **Important:** Set environment variables (`CORS_ORIGINS` and `VITE_API_URL`) in the Render Dashboard rather than committing deployment URLs or secrets to Git.
+> **Important:** Set environment variables (`CORS_ORIGINS` and `VITE_API_BASE_URL`) in the Render Dashboard rather than committing deployment URLs or secrets to Git.
 
 ---
 
@@ -34,7 +34,7 @@ CurricuLens stores uploaded documents, extracted structures, Stage 5–9 analysi
 | `ENABLE_API_DOCS` | `false` (hides `/docs` and `/redoc` in production) |
 | `SESSION_TTL_HOURS` | `24` (configurable Bearer token expiration window) |
 | `CURRICULENS_DATA_DIR` | `/var/data/curriculens` |
-| `CORS_ORIGINS` | Exact comma-separated frontend URL(s), e.g. `https://<frontend-app>.onrender.com` (never `*`) |
+| `CORS_ORIGINS` | Exact comma-separated frontend URL(s), e.g. `https://curriculens.onrender.com` (never `*`) |
 
 ---
 
@@ -43,7 +43,7 @@ CurricuLens stores uploaded documents, extracted structures, Stage 5–9 analysi
 - **Build Command:** `npm install && npm run build`
 - **Publish Directory:** `dist`
 - **Environment Variable:**
-  - `VITE_API_URL`: Exact deployed backend URL (e.g. `https://<backend-app>.onrender.com`, no trailing slash).
+  - `VITE_API_BASE_URL`: Exact deployed backend URL (e.g. `https://curriculens-backend.onrender.com`, no trailing slash).
 
 ---
 
