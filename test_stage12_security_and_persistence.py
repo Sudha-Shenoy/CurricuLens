@@ -455,6 +455,48 @@ class TestSecurityPersistenceAndBackup(unittest.TestCase):
         self.assertNotEqual(bad_preflight.headers.get("access-control-allow-origin"), evil_origin)
         self.assertNotIn("access-control-allow-origin", bad_preflight.headers)
 
+    def test_09_cors_on_health_500_errors_and_lightweight_matcher(self):
+        """13. CORS headers persist across /health and unhandled 500s; lightweight fallback skips torch."""
+        from app.main import create_application
+        from app.services import semantic_matcher
+
+        prod_origin = "https://curriculens.onrender.com"
+
+        health_res = self.client.get("/health", headers={"Origin": prod_origin})
+        self.assertEqual(health_res.status_code, 200)
+        self.assertEqual(health_res.headers.get("access-control-allow-origin"), prod_origin)
+        self.assertEqual(health_res.headers.get("access-control-allow-credentials"), "true")
+
+        # Verify unhandled 500 JSON responses still pass through CORSMiddleware
+        err_app = create_application()
+
+        @err_app.get("/_test_boom")
+        def _boom():
+            raise RuntimeError("simulated unexpected failure")
+
+        err_client = TestClient(err_app, raise_server_exceptions=False)
+        err_res = err_client.get("/_test_boom", headers={"Origin": prod_origin})
+        self.assertEqual(err_res.status_code, 500)
+        self.assertEqual(err_res.headers.get("access-control-allow-origin"), prod_origin)
+        self.assertEqual(err_res.headers.get("access-control-allow-credentials"), "true")
+
+        # Verify production lightweight mode never imports sentence_transformers / torch
+        prev_env = os.environ.get("ENABLE_NEURAL_EMBEDDINGS")
+        try:
+            os.environ["ENABLE_NEURAL_EMBEDDINGS"] = "false"
+            self.assertIsNone(semantic_matcher.get_sentence_transformer_model())
+            sim = semantic_matcher.compute_similarity_matrix(
+                ["Data Structures and Algorithms"],
+                ["Data Structures and Algorithm Analysis"],
+            )
+            self.assertEqual(sim.shape, (1, 1))
+            self.assertGreater(float(sim[0, 0]), 0.5)
+        finally:
+            if prev_env is None:
+                os.environ.pop("ENABLE_NEURAL_EMBEDDINGS", None)
+            else:
+                os.environ["ENABLE_NEURAL_EMBEDDINGS"] = prev_env
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

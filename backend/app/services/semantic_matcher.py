@@ -23,6 +23,19 @@ DEFAULT_REVIEW_THRESHOLD = 0.45
 # Global in-memory caches
 _MODEL_CACHE: Dict[str, Any] = {}
 _EMBEDDING_CACHE: Dict[str, np.ndarray] = {}
+_NEURAL_SKIPPED_LOGGED = False
+
+
+def _is_neural_embeddings_enabled() -> bool:
+    """Checks runtime configuration before importing torch/sentence_transformers (~530 MB RSS)."""
+    env_override = os.getenv("ENABLE_NEURAL_EMBEDDINGS")
+    if env_override is not None and env_override.strip() != "":
+        return env_override.strip().lower() in ("true", "1", "yes")
+    try:
+        from app.config import settings
+        return bool(getattr(settings, "ENABLE_NEURAL_EMBEDDINGS", True))
+    except Exception:
+        return os.getenv("APP_ENV", "development").strip().lower() != "production"
 
 
 def clean_text_for_embedding(text: str) -> str:
@@ -75,7 +88,17 @@ def fallback_text_similarity(s1: str, s2: str) -> float:
 
 
 def get_sentence_transformer_model(model_name: str = DEFAULT_MODEL_NAME):
-    """Loads and caches SentenceTransformer model instance."""
+    """Loads and caches SentenceTransformer model instance when neural embeddings are enabled."""
+    global _NEURAL_SKIPPED_LOGGED
+    if not _is_neural_embeddings_enabled():
+        if not _NEURAL_SKIPPED_LOGGED:
+            print(
+                "[SemanticMatcher] Neural embeddings disabled (ENABLE_NEURAL_EMBEDDINGS=false). "
+                "Using memory-safe lexical-semantic similarity fallback."
+            )
+            _NEURAL_SKIPPED_LOGGED = True
+        return None
+
     if model_name in _MODEL_CACHE:
         return _MODEL_CACHE[model_name]
 

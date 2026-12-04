@@ -70,6 +70,13 @@ class Settings:
         "false" if APP_ENV == "production" else "true",
     ).lower() in ("true", "1", "yes")
 
+    # Neural SentenceTransformer (~530 MB RSS) exceeds Render Free Tier 512 MB RAM;
+    # default to lightweight semantic fallback in production unless explicitly enabled.
+    ENABLE_NEURAL_EMBEDDINGS: bool = os.getenv(
+        "ENABLE_NEURAL_EMBEDDINGS",
+        "false" if APP_ENV == "production" else "true",
+    ).lower() in ("true", "1", "yes")
+
     HOST: str = os.getenv("HOST", "127.0.0.1")
     PORT: int = int(os.getenv("PORT", "8001"))
 

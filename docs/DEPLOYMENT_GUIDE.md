@@ -32,6 +32,7 @@ CurricuLens stores uploaded documents, extracted structures, Stage 5–9 analysi
 | `APP_ENV` | `production` |
 | `DEBUG` | `false` |
 | `ENABLE_API_DOCS` | `false` (hides `/docs` and `/redoc` in production) |
+| `ENABLE_NEURAL_EMBEDDINGS` | `false` on 512 MB instances (avoids PyTorch OOM/502; set `true` only with ≥2 GB RAM) |
 | `SESSION_TTL_HOURS` | `24` (configurable Bearer token expiration window) |
 | `CURRICULENS_DATA_DIR` | `/var/data/curriculens` |
 | `CORS_ORIGINS` | Exact comma-separated frontend URL(s), e.g. `https://curriculens.onrender.com` (never `*`) |

@@ -20,6 +20,8 @@ services:
         value: "false"
       - key: ENABLE_API_DOCS
         value: "false"
+      - key: ENABLE_NEURAL_EMBEDDINGS
+        value: "false"
       - key: SESSION_TTL_HOURS
         value: "24"
       - key: CURRICULENS_DATA_DIR
